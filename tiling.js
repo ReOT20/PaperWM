@@ -4090,10 +4090,19 @@ export function remove_handler(workspace, meta_window) {
 /**
    Handle windows entering workspaces.
 */
-export function add_handler(_ws, metaWindow) {
+export function add_handler(ws, metaWindow) {
     // Do not handle grabbed windows
     if (inGrab && inGrab.window === metaWindow)
         return;
+
+    // Session restore can move a new window before Mutter gives it a size.
+    if (metaWindow.unmapped && !metaWindow.redirected && metaWindow.get_frame_rect().width === 0) {
+        signals.connectOneShot(metaWindow, 'size-changed', () => {
+            if (metaWindow.unmapped && metaWindow.get_workspace() === ws)
+                add_handler(ws, metaWindow);
+        });
+        return;
+    }
 
     let actor = metaWindow.get_compositor_private();
     if (actor) {
@@ -4258,6 +4267,9 @@ Opening "${metaWindow?.title}" on current space.`);
     }
 
     if (space.indexOf(metaWindow) !== -1) {
+        // A restored window may be tiled already when first-frame completes setup.
+        if (!existing && metaWindow.unmapped)
+            connectSizeChanged(isWindowAnimating(metaWindow));
         return;
     }
 
